@@ -8,12 +8,13 @@
 | --- | --- | --- | --- |
 | 2A202603278 | Nguyễn Văn Nhất | Trưởng nhóm, thành viên A. TODO-1/2, cờ hồ sơ, tích hợp và tái tạo report | B |
 | 2A202603313 | Nguyễn Hữu Lộc | Thành viên B. TODO-3, điều phối cờ DMS, tổng hợp Ô 4 | C |
+| 2A202603292 | Lê Minh Thắng | Thành viên C. TODO-4/5, đối chiếu video và điểm mặt, prompt AI và bộ thử | D |
 | 2A202603289 | Nguyễn Tiến Đạt | Thành viên D. TODO-6/7, kiểm toàn bộ cờ OMS mức cao, soát tệp nộp | A |
 
 | Việc | Người phụ trách | Bằng chứng |
 | --- | --- | --- |
 | Setup và tích hợp script | Nguyễn Văn Nhất (A) | `src/kiem_cabin.py` (TODO-1/2), `ket-qua/report_CAB-B01.csv` |
-| Đối chiếu cờ DMS, OMS và hồ sơ | Nguyễn Văn Nhất (A), Nguyễn Hữu Lộc (B), C, Nguyễn Tiến Đạt (D) | `ket-qua/issue_list.csv` (`I-H01`..`I-H27`, `I-D01`..`I-D07`, `I-O01`..`I-O12`) |
+| Đối chiếu cờ DMS, OMS và hồ sơ | Nguyễn Văn Nhất (A), Nguyễn Hữu Lộc (B), Lê Minh Thắng (C), Nguyễn Tiến Đạt (D) | `ket-qua/issue_list.csv` (`I-H01`..`I-H27`, `I-D01`..`I-D07`, `I-C01`..`I-C05`, `I-O01`..`I-O12`) |
 | Tổng hợp Ô 4 và quyết định lô | Nguyễn Hữu Lộc (B) | `report/team/group_report.md` |
 | Soát fork và hồ sơ nộp | Nguyễn Tiến Đạt (D), Nguyễn Văn Nhất (A) | `ket-qua/report_CAB-B01.csv`, `ket-qua/issue_list.csv` |
 
