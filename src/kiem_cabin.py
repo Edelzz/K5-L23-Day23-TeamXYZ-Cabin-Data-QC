@@ -212,7 +212,99 @@ def todo3_dms_su_kien_vs_frame(L):
     Sau giờ thực hành, bổ sung nhãn frame ngoài GIA_TRI và hai sự kiện cùng loại chồng nhau.
     Dùng các mã quy tắc trong bảng mã QC để report được chấm đúng loại lỗi.
     """
-    pass
+    anh_xa = {
+        "eyes_closed": ("eye", "closed"),
+        "yawn": ("mouth", "yawn"),
+        "phone": ("gaze", "phone"),
+    }
+    tat_ca_clip = sorted(set(L["frames"]) | set(L["events"]))
+    for clip in tat_ca_clip:
+        frs = L["frames"].get(clip, [])
+        evs = L["events"].get(clip, [])
+        frame_map = {int(r["frame"]): r for r in frs}
+
+        # 1. Nhãn từng frame ngoài GIA_TRI
+        for cot, hop_le in GIA_TRI.items():
+            tap = set(hop_le)
+            sai_frames = [int(r["frame"]) for r in frs if r.get(cot, "") not in tap]
+            for s, t in gop_frame(sai_frames):
+                gia_tri_sai = sorted({
+                    frame_map[f].get(cot, "")
+                    for f in range(s, t + 1)
+                    if f in frame_map and frame_map[f].get(cot, "") not in tap
+                })
+                mo_ta = ", ".join(repr(v) for v in gia_tri_sai[:3])
+                flag("dms", clip, f"{s}-{t}", "gia_tri_khong_hop_le", "cao", "DMS",
+                     f"{cot} ngoài GIA_TRI: {mo_ta}")
+
+        # 2. Sự kiện cùng loại chồng lấn & kiểm tra tên sự kiện ngoài SU_KIEN
+        theo_loai = defaultdict(list)
+        for e in evs:
+            s, t, ten = int(e["start"]), int(e["end"]), e["event"]
+            if ten not in SU_KIEN:
+                lo, hi = min(s, t), max(s, t)
+                flag("dms", clip, f"{lo}-{hi}", "gia_tri_khong_hop_le", "cao", "DMS",
+                     f"dòng {e['row']}: sự kiện {ten!r} ngoài SU_KIEN")
+                continue
+            if t < s:
+                continue
+            theo_loai[ten].append((s, t, e["row"]))
+
+        for ten, ds in theo_loai.items():
+            ds.sort(key=lambda x: (x[0], x[1]))
+            prev_s, prev_t, prev_row = ds[0]
+            for s, t, row in ds[1:]:
+                if s <= prev_t:
+                    ov_end = min(prev_t, t)
+                    flag("dms", clip, f"{s}-{ov_end}", "chong_lan", "cao", "DMS",
+                         f"{ten} chồng lấn: dòng {prev_row} ({prev_s}-{prev_t}) và dòng {row} ({s}-{t})")
+                if t > prev_t:
+                    prev_s, prev_t, prev_row = s, t, row
+
+        # 3. Chiều a: events -> frames
+        for e in evs:
+            s, t, ten = int(e["start"]), int(e["end"]), e["event"]
+            if t < s or ten not in anh_xa or t - s + 1 < SO_FRAME_TOI_THIEU[ten]:
+                continue
+            frs_ev = [frame_map[f] for f in range(s, t + 1) if f in frame_map]
+            if not frs_ev:
+                continue
+            if ten == "eyes_closed":
+                mo = [int(r["frame"]) for r in frs_ev if r.get("eye") == "open"]
+                if mo:
+                    flag("dms", clip, f"{s}-{t}", "su_kien_vs_frame", "cao", "DMS",
+                         f"dòng {e['row']}: eyes_closed ({s}-{t}) có {len(mo)}/{len(frs_ev)} frame eye=open ({mo[0]}-{mo[-1]})")
+            else:
+                cot, gt = anh_xa[ten]
+                khop = sum(1 for r in frs_ev if r.get(cot) == gt)
+                if khop * 2 < len(frs_ev):
+                    flag("dms", clip, f"{s}-{t}", "su_kien_vs_frame", "cao", "DMS",
+                         f"dòng {e['row']}: {ten} ({s}-{t}) chỉ có {khop}/{len(frs_ev)} frame {cot}={gt} (< 50%)")
+
+        # 4. Chiều b: frames -> events
+        if not frs:
+            continue
+        ev_theo_loai_chuan = defaultdict(list)
+        for e in evs:
+            if e["event"] in anh_xa:
+                s, t = int(e["start"]), int(e["end"])
+                ev_theo_loai_chuan[e["event"]].append((min(s, t), max(s, t)))
+
+        for ten, (cot, gt) in anh_xa.items():
+            nguong = SO_FRAME_TOI_THIEU[ten]
+            for i_s, i_e in runs([r.get(cot) == gt for r in frs]):
+                so_frame = i_e - i_s + 1
+                if so_frame < nguong:
+                    continue
+                rs = int(frs[i_s]["frame"])
+                re_ = int(frs[i_e]["frame"])
+                duoc_phu = any(
+                    max(0, min(re_, et) - max(rs, es) + 1) * 2 >= so_frame
+                    for es, et in ev_theo_loai_chuan[ten]
+                )
+                if not duoc_phu:
+                    flag("dms", clip, f"{rs}-{re_}", "frame_thieu_su_kien", "cao", "DMS",
+                         f"{cot}={gt} liên tục {so_frame} frame ({rs}-{re_}) thiếu sự kiện {ten}")
 
 def todo4_dms_ear(L):
     """TODO-4 (DMS × Bài 3). EAR đối chiếu nhãn eye — NGƯỠNG THEO TỪNG CLIP.
