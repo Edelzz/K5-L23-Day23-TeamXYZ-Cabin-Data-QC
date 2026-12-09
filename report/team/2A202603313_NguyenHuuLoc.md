@@ -22,7 +22,7 @@
    - Quét ra 9 cờ DMS, đối chiếu số liệu EAR/MAR và nhãn từng frame để xác nhận 7 issue độc lập (`I-D01` đến `I-D07`), tất cả đều là lỗi thật.
 
 3. **Tổng hợp Ô 4 (`report/team/group_report.md`):**
-   - Tích hợp số liệu `ket-qua/report_CAB-B01.csv` sau A+B+C (46 cờ: 27 Hồ sơ, 16 DMS/Bài 3, 3 OMS), tổng hợp 39 issue đã xác nhận (27 Hồ sơ của A + 7 DMS của B + 5 Bài 3/EAR của C) và đề xuất tạm thời **Rework** chờ tích hợp phần D (OMS).
+   - Tích hợp hoàn chỉnh số liệu `ket-qua/report_CAB-B01.csv` sau đủ 7 TODO (55 cờ: 27 Hồ sơ, 16 DMS/Bài 3, 12 OMS; `CAB-L01` đạt precision 89,7%, recall 100,0%, 40/40 điểm script bắt buộc), tổng hợp 51 issue đã xác nhận (27 Hồ sơ của A + 7 DMS của B + 5 Bài 3/EAR của C + 12 OMS mức cao của D; precision ước lượng 98,2%) và chốt quyết định lô **Rework**.
 
 ## Điều rút ra
 
