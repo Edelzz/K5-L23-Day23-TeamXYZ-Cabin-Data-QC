@@ -307,24 +307,53 @@ def todo3_dms_su_kien_vs_frame(L):
                          f"{cot}={gt} liên tục {so_frame} frame ({rs}-{re_}) thiếu sự kiện {ten}")
 
 def todo4_dms_ear(L):
-    """TODO-4 (DMS × Bài 3). EAR đối chiếu nhãn eye — NGƯỠNG THEO TỪNG CLIP.
-    - EAR mỗi mắt: ear_mat(diem, "mattrai") / ear_mat(diem, "matphai") (6 trên 8 điểm, xem cabin_chuan).
-    - Mức "mắt mở" của clip = trung vị EAR ở các frame eye=open của chính clip đó.
-    - Cờ đoạn >= 5 frame: eye=open mà EAR < 45% mức mở (mỗi mắt xét riêng).
-    Đừng dùng một ngưỡng chung 0,2 cho mọi người: thử rồi xem clip đeo kính trong lô luyện.
-    Mỗi cờ là câu hỏi: nhãn sai (mắt nhắm thật) hay điểm Bài 3 sai (lóa kính)? -> mở video.
-    """
-    pass
+    """TODO-4 (DMS x Bai 3). EAR doi chieu nhan eye, nguong theo tung clip va tung mat."""
+    for clip, rows in L["frames"].items():
+        ear = {}                                   # frame -> {mat: EAR}
+        for r in rows:
+            f = int(r["frame"])
+            d = diem_dung_duoc(L, clip, f)
+            ear[f] = {m: ear_mat(d, m) for m in ("mattrai", "matphai")}
+        for mat in ("mattrai", "matphai"):
+            mo = [ear[int(r["frame"])][mat] for r in rows
+                  if r["eye"] == "open" and ear[int(r["frame"])][mat] is not None]
+            if len(mo) < 10:
+                continue
+            muc_mo = statistics.median(mo)
+            thap = [r["eye"] == "open" and ear[int(r["frame"])][mat] is not None
+                    and ear[int(r["frame"])][mat] < 0.45 * muc_mo for r in rows]
+            for s, t in runs(thap):
+                if t - s + 1 >= 5:
+                    fs, ft = int(rows[s]["frame"]), int(rows[t]["frame"])
+                    flag("dms", clip, f"{fs}-{ft}", "ear_vs_nhan", "tb", "DMS × Bài 3",
+                         f"{mat}: eye=open nhung EAR < 45% muc mo {muc_mo:.3f} ({t-s+1} frame)")
 
 def todo5_bai3_cau_truc(L):
-    """TODO-5 (Bài 3, Facial Landmark 50). Với mỗi (clip, frame):
-    - Point ID lặp trong group; skeleton thiếu hẳn (mọi điểm của skeleton không có dòng nào);
-    - điểm vừa occluded=1 vừa outside=1;
-    - trái/phải THEO ẢNH: trung bình x của mattrai (14–21) phải nhỏ hơn matphai (22–29);
-      longmaytrai (0–4) nhỏ hơn longmayphai (5–9).
-    Gộp các frame liền nhau bằng gop_frame() để báo theo đoạn.
-    """
-    pass
+    """TODO-5 (Bai 3, Facial Landmark 50): trung ID, thieu skeleton, occ+out, dao trai/phai theo anh."""
+    loi = defaultdict(list)                        # (clip, quy_tac) -> [frame]
+    for (clip, f), ds in L["diem"].items():
+        dem = Counter((p["group"], p["point_id"]) for p in ds)
+        if any(n > 1 for n in dem.values()):
+            loi[clip, "trung_point_id"].append(f)
+        co_skel = {p["skeleton"] for p in ds}
+        if any(sk not in co_skel for sk in SKELETON):
+            loi[clip, "thieu_skeleton"].append(f)
+        if any(p["occluded"] == "1" and p["outside"] == "1" for p in ds):
+            loi[clip, "occ_va_out"].append(f)
+        d = diem_dung_duoc(L, clip, f)
+        def tb_x(ids):
+            xs = [d[i][0] for i in ids if i in d]
+            return sum(xs) / len(xs) if xs else None
+        dao = False
+        for trai, phai in (("mattrai", "matphai"), ("longmaytrai", "longmayphai")):
+            a, b = tb_x(SKELETON[trai]), tb_x(SKELETON[phai])
+            if a is not None and b is not None and a >= b:
+                dao = True
+        if dao:
+            loi[clip, "dao_trai_phai"].append(f)
+    for (clip, qt), frs in sorted(loi.items()):
+        for s, t in gop_frame(frs):
+            flag("dms", clip, f"{s}-{t}", qt, "cao", "Bài 3", f"{qt}: frame {s}-{t}")
 
 def todo6_bai2_mat_na(L):
     """TODO-6 (Bài 2, mặt nạ dây an toàn; category 'seatbelt', attributes part/seat).
