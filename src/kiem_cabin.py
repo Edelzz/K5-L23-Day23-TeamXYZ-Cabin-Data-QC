@@ -140,7 +140,32 @@ def todo1_hoso_phieu(L):
       nguoi_tick = nguoi_tham_gia (tự nguyện), trang_thai khác da_rut.
     Gợi ý: báo theo từng file của manifest, doi_tuong = tên file.
     """
-    pass
+    muc_tick = ("muc_dich", "du_lieu", "thoi_han", "rut_lai", "lien_he", "don_vi")
+    for dong in L["manifest"]:
+        if dong["source"] != "real":
+            continue
+        ten_file = dong["file"]
+        ma_phieu = dong["consent_id"].strip()
+        phieu = L["phieu"].get(ma_phieu)
+        if not ma_phieu:
+            flag("hoso", ten_file, "consent_id", "thieu_phieu", "cao", "Ô 2", "Thiếu mã phiếu")
+            continue
+        if phieu is None:
+            flag("hoso", ten_file, "consent_id", "phieu_khong_ton_tai", "cao", "Ô 2",
+                 f"Không tìm thấy phiếu {ma_phieu}")
+            continue
+        if phieu["person_id"] != dong["person_id"]:
+            flag("hoso", ten_file, "consent_id", "phieu_sai_nguoi", "cao", "Ô 2",
+                 f"Phiếu {ma_phieu} thuộc {phieu['person_id']}, cần {dong['person_id']}")
+
+        ly_do = [f"chưa tick {muc}" for muc in muc_tick if phieu[muc] != "1"]
+        if phieu["nguoi_tick"] != "nguoi_tham_gia":
+            ly_do.append("người tick không phải người tham gia")
+        if phieu["trang_thai"] != "hieu_luc":
+            ly_do.append(f"trạng thái {phieu['trang_thai']}")
+        if ly_do:
+            flag("hoso", ten_file, "consent_id", "phieu_khong_hop_le", "cao", "Ô 2",
+                 f"Phiếu {ma_phieu}: {', '.join(ly_do)}")
 
 def todo2_hoso_chia_tap_ma_tran(L):
     """TODO-2 (Ô 1, Ô 3).
@@ -149,7 +174,33 @@ def todo2_hoso_chia_tap_ma_tran(L):
     b) Ma trận phủ: đếm clip THẬT theo (phu_kien của người, light). Phụ kiện lấy từ nguoi_tham_gia.csv
        qua person_id. Ô nào < muc_tieu.json["muc_tieu_moi_o"] -> flag("hoso", "ma_tran", "kinh|ham", "o_thieu", ...).
     """
-    pass
+    tap_theo_nguoi = defaultdict(set)
+    so_clip_theo_o = Counter()
+    for dong in L["manifest"]:
+        ten_file, ma_nguoi = dong["file"], dong["person_id"]
+        split = L["chia_tap"].get(ten_file)
+        if dong["source"] in {"synth", "synthetic"} and split == "test":
+            flag("hoso", ten_file, "split", "synth_trong_test", "cao", "Ô 3",
+                 "Dữ liệu synthetic xuất hiện trong test")
+        if ma_nguoi and split in {"train", "test"}:
+            tap_theo_nguoi[ma_nguoi].add(split)
+        nguoi = L["nguoi"].get(ma_nguoi)
+        if dong["source"] == "real" and nguoi is not None:
+            so_clip_theo_o[nguoi["phu_kien"], dong["light"]] += 1
+
+    for ma_nguoi, cac_tap in tap_theo_nguoi.items():
+        if cac_tap == {"train", "test"}:
+            flag("hoso", ma_nguoi, "split", "ro_ri_nguoi", "cao", "Ô 1",
+                 "Người xuất hiện ở cả train và test")
+
+    muc_tieu = L["muc_tieu"]
+    nguong = muc_tieu["muc_tieu_moi_o"]
+    for phu_kien in muc_tieu["hang"]:
+        for light in muc_tieu["cot"]:
+            so_clip = so_clip_theo_o[phu_kien, light]
+            if so_clip < nguong:
+                flag("hoso", "ma_tran", f"{phu_kien}|{light}", "o_thieu", "tb", "Ô 1",
+                     f"{so_clip} clip thật, mục tiêu {nguong}")
 
 def todo3_dms_su_kien_vs_frame(L):
     """TODO-3 (DMS). Đối chiếu hai chiều giữa events.csv và nhãn từng frame:
@@ -161,27 +212,148 @@ def todo3_dms_su_kien_vs_frame(L):
     Sau giờ thực hành, bổ sung nhãn frame ngoài GIA_TRI và hai sự kiện cùng loại chồng nhau.
     Dùng các mã quy tắc trong bảng mã QC để report được chấm đúng loại lỗi.
     """
-    pass
+    anh_xa = {
+        "eyes_closed": ("eye", "closed"),
+        "yawn": ("mouth", "yawn"),
+        "phone": ("gaze", "phone"),
+    }
+    tat_ca_clip = sorted(set(L["frames"]) | set(L["events"]))
+    for clip in tat_ca_clip:
+        frs = L["frames"].get(clip, [])
+        evs = L["events"].get(clip, [])
+        frame_map = {int(r["frame"]): r for r in frs}
+
+        # 1. Nhãn từng frame ngoài GIA_TRI
+        for cot, hop_le in GIA_TRI.items():
+            tap = set(hop_le)
+            sai_frames = [int(r["frame"]) for r in frs if r.get(cot, "") not in tap]
+            for s, t in gop_frame(sai_frames):
+                gia_tri_sai = sorted({
+                    frame_map[f].get(cot, "")
+                    for f in range(s, t + 1)
+                    if f in frame_map and frame_map[f].get(cot, "") not in tap
+                })
+                mo_ta = ", ".join(repr(v) for v in gia_tri_sai[:3])
+                flag("dms", clip, f"{s}-{t}", "gia_tri_khong_hop_le", "cao", "DMS",
+                     f"{cot} ngoài GIA_TRI: {mo_ta}")
+
+        # 2. Sự kiện cùng loại chồng lấn & kiểm tra tên sự kiện ngoài SU_KIEN
+        theo_loai = defaultdict(list)
+        for e in evs:
+            s, t, ten = int(e["start"]), int(e["end"]), e["event"]
+            if ten not in SU_KIEN:
+                lo, hi = min(s, t), max(s, t)
+                flag("dms", clip, f"{lo}-{hi}", "gia_tri_khong_hop_le", "cao", "DMS",
+                     f"dòng {e['row']}: sự kiện {ten!r} ngoài SU_KIEN")
+                continue
+            if t < s:
+                continue
+            theo_loai[ten].append((s, t, e["row"]))
+
+        for ten, ds in theo_loai.items():
+            ds.sort(key=lambda x: (x[0], x[1]))
+            prev_s, prev_t, prev_row = ds[0]
+            for s, t, row in ds[1:]:
+                if s <= prev_t:
+                    ov_end = min(prev_t, t)
+                    flag("dms", clip, f"{s}-{ov_end}", "chong_lan", "cao", "DMS",
+                         f"{ten} chồng lấn: dòng {prev_row} ({prev_s}-{prev_t}) và dòng {row} ({s}-{t})")
+                if t > prev_t:
+                    prev_s, prev_t, prev_row = s, t, row
+
+        # 3. Chiều a: events -> frames
+        for e in evs:
+            s, t, ten = int(e["start"]), int(e["end"]), e["event"]
+            if t < s or ten not in anh_xa or t - s + 1 < SO_FRAME_TOI_THIEU[ten]:
+                continue
+            frs_ev = [frame_map[f] for f in range(s, t + 1) if f in frame_map]
+            if not frs_ev:
+                continue
+            if ten == "eyes_closed":
+                mo = [int(r["frame"]) for r in frs_ev if r.get("eye") == "open"]
+                if mo:
+                    flag("dms", clip, f"{s}-{t}", "su_kien_vs_frame", "cao", "DMS",
+                         f"dòng {e['row']}: eyes_closed ({s}-{t}) có {len(mo)}/{len(frs_ev)} frame eye=open ({mo[0]}-{mo[-1]})")
+            else:
+                cot, gt = anh_xa[ten]
+                khop = sum(1 for r in frs_ev if r.get(cot) == gt)
+                if khop * 2 < len(frs_ev):
+                    flag("dms", clip, f"{s}-{t}", "su_kien_vs_frame", "cao", "DMS",
+                         f"dòng {e['row']}: {ten} ({s}-{t}) chỉ có {khop}/{len(frs_ev)} frame {cot}={gt} (< 50%)")
+
+        # 4. Chiều b: frames -> events
+        if not frs:
+            continue
+        ev_theo_loai_chuan = defaultdict(list)
+        for e in evs:
+            if e["event"] in anh_xa:
+                s, t = int(e["start"]), int(e["end"])
+                ev_theo_loai_chuan[e["event"]].append((min(s, t), max(s, t)))
+
+        for ten, (cot, gt) in anh_xa.items():
+            nguong = SO_FRAME_TOI_THIEU[ten]
+            for i_s, i_e in runs([r.get(cot) == gt for r in frs]):
+                so_frame = i_e - i_s + 1
+                if so_frame < nguong:
+                    continue
+                rs = int(frs[i_s]["frame"])
+                re_ = int(frs[i_e]["frame"])
+                duoc_phu = any(
+                    max(0, min(re_, et) - max(rs, es) + 1) * 2 >= so_frame
+                    for es, et in ev_theo_loai_chuan[ten]
+                )
+                if not duoc_phu:
+                    flag("dms", clip, f"{rs}-{re_}", "frame_thieu_su_kien", "cao", "DMS",
+                         f"{cot}={gt} liên tục {so_frame} frame ({rs}-{re_}) thiếu sự kiện {ten}")
 
 def todo4_dms_ear(L):
-    """TODO-4 (DMS × Bài 3). EAR đối chiếu nhãn eye — NGƯỠNG THEO TỪNG CLIP.
-    - EAR mỗi mắt: ear_mat(diem, "mattrai") / ear_mat(diem, "matphai") (6 trên 8 điểm, xem cabin_chuan).
-    - Mức "mắt mở" của clip = trung vị EAR ở các frame eye=open của chính clip đó.
-    - Cờ đoạn >= 5 frame: eye=open mà EAR < 45% mức mở (mỗi mắt xét riêng).
-    Đừng dùng một ngưỡng chung 0,2 cho mọi người: thử rồi xem clip đeo kính trong lô luyện.
-    Mỗi cờ là câu hỏi: nhãn sai (mắt nhắm thật) hay điểm Bài 3 sai (lóa kính)? -> mở video.
-    """
-    pass
+    """TODO-4 (DMS x Bai 3). EAR doi chieu nhan eye, nguong theo tung clip va tung mat."""
+    for clip, rows in L["frames"].items():
+        ear = {}                                   # frame -> {mat: EAR}
+        for r in rows:
+            f = int(r["frame"])
+            d = diem_dung_duoc(L, clip, f)
+            ear[f] = {m: ear_mat(d, m) for m in ("mattrai", "matphai")}
+        for mat in ("mattrai", "matphai"):
+            mo = [ear[int(r["frame"])][mat] for r in rows
+                  if r["eye"] == "open" and ear[int(r["frame"])][mat] is not None]
+            if len(mo) < 10:
+                continue
+            muc_mo = statistics.median(mo)
+            thap = [r["eye"] == "open" and ear[int(r["frame"])][mat] is not None
+                    and ear[int(r["frame"])][mat] < 0.45 * muc_mo for r in rows]
+            for s, t in runs(thap):
+                if t - s + 1 >= 5:
+                    fs, ft = int(rows[s]["frame"]), int(rows[t]["frame"])
+                    flag("dms", clip, f"{fs}-{ft}", "ear_vs_nhan", "tb", "DMS × Bài 3",
+                         f"{mat}: eye=open nhung EAR < 45% muc mo {muc_mo:.3f} ({t-s+1} frame)")
 
 def todo5_bai3_cau_truc(L):
-    """TODO-5 (Bài 3, Facial Landmark 50). Với mỗi (clip, frame):
-    - Point ID lặp trong group; skeleton thiếu hẳn (mọi điểm của skeleton không có dòng nào);
-    - điểm vừa occluded=1 vừa outside=1;
-    - trái/phải THEO ẢNH: trung bình x của mattrai (14–21) phải nhỏ hơn matphai (22–29);
-      longmaytrai (0–4) nhỏ hơn longmayphai (5–9).
-    Gộp các frame liền nhau bằng gop_frame() để báo theo đoạn.
-    """
-    pass
+    """TODO-5 (Bai 3, Facial Landmark 50): trung ID, thieu skeleton, occ+out, dao trai/phai theo anh."""
+    loi = defaultdict(list)                        # (clip, quy_tac) -> [frame]
+    for (clip, f), ds in L["diem"].items():
+        dem = Counter((p["group"], p["point_id"]) for p in ds)
+        if any(n > 1 for n in dem.values()):
+            loi[clip, "trung_point_id"].append(f)
+        co_skel = {p["skeleton"] for p in ds}
+        if any(sk not in co_skel for sk in SKELETON):
+            loi[clip, "thieu_skeleton"].append(f)
+        if any(p["occluded"] == "1" and p["outside"] == "1" for p in ds):
+            loi[clip, "occ_va_out"].append(f)
+        d = diem_dung_duoc(L, clip, f)
+        def tb_x(ids):
+            xs = [d[i][0] for i in ids if i in d]
+            return sum(xs) / len(xs) if xs else None
+        dao = False
+        for trai, phai in (("mattrai", "matphai"), ("longmaytrai", "longmayphai")):
+            a, b = tb_x(SKELETON[trai]), tb_x(SKELETON[phai])
+            if a is not None and b is not None and a >= b:
+                dao = True
+        if dao:
+            loi[clip, "dao_trai_phai"].append(f)
+    for (clip, qt), frs in sorted(loi.items()):
+        for s, t in gop_frame(frs):
+            flag("dms", clip, f"{s}-{t}", qt, "cao", "Bài 3", f"{qt}: frame {s}-{t}")
 
 def todo6_bai2_mat_na(L):
     """TODO-6 (Bài 2, mặt nạ dây an toàn; category 'seatbelt', attributes part/seat).
@@ -326,7 +498,7 @@ def main():
     ap.add_argument("lo"); ap.add_argument("--out", default="report.csv")
     a = ap.parse_args()
     L = nap_lo(a.lo)
-    for fn in (hoso_danh_tinh_co_ban, hoso_thieu_phieu_co_ban, dms_bang_su_kien, oms_bai1_co_ban,
+    for fn in (hoso_danh_tinh_co_ban, dms_bang_su_kien, oms_bai1_co_ban,
                todo1_hoso_phieu, todo2_hoso_chia_tap_ma_tran, todo3_dms_su_kien_vs_frame, todo4_dms_ear,
                todo5_bai3_cau_truc, todo6_bai2_mat_na, todo7_bai4_pose,
                tuychon_danh_tinh_nang_cao, tuychon_dms_mar_kich_ban, tuychon_oms_nang_cao, tuychon_bai3_vi_tri):
