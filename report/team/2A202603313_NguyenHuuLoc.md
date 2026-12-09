@@ -15,14 +15,14 @@
      - Kiểm tra hai sự kiện cùng loại chồng lấn (`chong_lan`, tính cả trường hợp chạm đúng 1 frame đầu cuối).
    - **Kết quả kiểm thử:**
      - Trên lô luyện `luyen/CAB-L01`: bắt đủ 3/3 lỗi bắt buộc thuộc phạm vi TODO-3 (`ngap_lech`, `nham_khong_su_kien`, `nhan_mat_sai`) với **0 cờ nhầm mới**; sau khi tích hợp với TODO-1/2 của Thành viên A, lô luyện đạt **precision 95.0%**, **recall 73.1% (19/26)**, **33/40** điểm script bắt buộc.
-     - Đã kiểm chéo TODO-1/2 của Thành viên A (`todo1_hoso_phieu`, `todo2_hoso_chia_tap_ma_tran`): đúng bảng mã quy tắc, 0 cờ không khớp đáp án.
+     - Đã kiểm chéo TODO-1/2 của Thành viên A (`todo1_hoso_phieu`, `todo2_hoso_chia_tap_ma_tran`) và TODO-4/5 của Thành viên C (`todo4_dms_ear`, `todo5_bai3_cau_truc`, `tests/test_todo4_ear.py`, `I-C01`..`I-C05`): đúng bảng mã quy tắc, toàn bộ 15/15 unit test đạt, lô luyện `CAB-L01` đạt **precision 95.7%**, **recall 84.6% (22/26)**, 0 cờ không khớp đáp án.
      - Bổ sung bộ unit test `tests/test_todo3.py` (5 test case bao phủ mốc 15/16 frame, 29/30 frame, phủ đúng 50%, nhãn ngoài `GIA_TRI`, chồng lấn sự kiện); toàn bộ 13/13 unit test đạt.
 
 2. **Điều phối kiểm tra cờ DMS trên lô chấm `lo/CAB-B01` (`ket-qua/issue_list.csv`):**
    - Quét ra 9 cờ DMS, đối chiếu số liệu EAR/MAR và nhãn từng frame để xác nhận 7 issue độc lập (`I-D01` đến `I-D07`), tất cả đều là lỗi thật.
 
-3. **Tổng hợp nháp Ô 4 (`report/team/group_report.md`):**
-   - Tích hợp số liệu `ket-qua/report_CAB-B01.csv` sau A+B (39 cờ: 27 Hồ sơ, 9 DMS, 3 OMS), tổng hợp 34 issue đã xác nhận (27 Hồ sơ của A + 7 DMS của B) và đề xuất tạm thời **Rework** chờ tích hợp phần C, D.
+3. **Tổng hợp Ô 4 (`report/team/group_report.md`):**
+   - Tích hợp số liệu `ket-qua/report_CAB-B01.csv` sau A+B+C (46 cờ: 27 Hồ sơ, 16 DMS/Bài 3, 3 OMS), tổng hợp 39 issue đã xác nhận (27 Hồ sơ của A + 7 DMS của B + 5 Bài 3/EAR của C) và đề xuất tạm thời **Rework** chờ tích hợp phần D (OMS).
 
 ## Điều rút ra
 
